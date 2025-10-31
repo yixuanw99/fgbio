@@ -152,8 +152,12 @@ object CollectDuplexSeqMetrics {
                                ss_families: Count,
                                ds_families: Count,
                                ds_duplexes: Count,
+                               ds_duplexes_read_pairs: Count,    // Added: read_pairs if duplexes
+                               singleton_families: Count,  // Added: ab=1, ba=0 family count
                                ds_fraction_duplexes: Proportion,
-                               ds_fraction_duplexes_ideal: Proportion) extends Metric
+                               ds_fraction_duplexes_ideal: Proportion,
+                               ds_families_histogram: String = ""    // Added: histogram of ds families reads
+                               ) extends Metric
 
   /**
     * Metrics produced by `CollectDuplexSeqMetrics` describing the set of observed UMI sequences and the
@@ -506,6 +510,29 @@ class CollectDuplexSeqMetrics
         case _                                                                  => 0
       }.sum
 
+      // Added: calculate the number of read pairs used in duplexes
+      val readPairsOfDuplexes = duplexCounter.map {
+        case (Pair(a, b), count) if a >= this.minAbReads && b >= this.minBaReads =>
+          count * (a + b)  // number of families × number of reads per family
+        case _                                                                  => 0
+      }.sum
+
+      // Added: count the number of cases where ab=1 and ba=0
+      val singletonFamilies = duplexCounter.map {
+        case (Pair(1, 0), count) => count  // Only count cases where ab=1 and ba=0
+        case _                                                                  => 0
+      }.sum
+
+      // Added: build histogram of ds family sizes (1 to 30)
+      val dsFamiliesHistogram = Array.fill(30)(0L)
+      duplexCounter.foreach { case (Pair(ab, ba), count) =>
+        val familySize = ab + ba
+        if (familySize >= 1 && familySize <= 30) {
+          dsFamiliesHistogram(familySize - 1) += count * familySize
+        }
+      }
+      val dsHistogramString = dsFamiliesHistogram.mkString("|")
+
       val countOfDuplexesIdeal = duplexCounter.map { case (pair, count) => count * pDuplexIdeal(pair.ab + pair.ba) }.sum
 
       DuplexYieldMetric(
@@ -515,8 +542,11 @@ class CollectDuplexSeqMetrics
         ss_families                = duplexCounter.map { case (Pair(_, b), count) => if (b>0) count*2 else count }.sum,
         ds_families                = dsFamilies,
         ds_duplexes                = countOfDuplexes,
+        ds_duplexes_read_pairs     = readPairsOfDuplexes,     // Added
+        singleton_families         = singletonFamilies,       // Added
         ds_fraction_duplexes       = countOfDuplexes / dsFamilies.toDouble,
-        ds_fraction_duplexes_ideal = countOfDuplexesIdeal / dsFamilies.toDouble
+        ds_fraction_duplexes_ideal = countOfDuplexesIdeal / dsFamilies.toDouble,
+        ds_families_histogram      = dsHistogramString    // Added
       )
     }.toIndexedSeq
   }

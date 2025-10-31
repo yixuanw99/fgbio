@@ -106,6 +106,64 @@ ggplot(yieldData) +
   labs(x="Read Pairs", y="Ratio of Actual vs. Ideal Duplexes", title=paste("Ratio of Actual vs. Ideal Duplex Yield by Input Read Pairs for", sampleInfo)) +
   theme(plot.title = element_text(hjust = 0.5), legend.title=element_blank())
 
+# Plot #4c - DS Family Size Distribution Across Subsamples
+histogramData = data.frame()
+
+for (i in 1:nrow(yieldData)) {
+  reads_count = as.numeric(strsplit(yieldData$ds_families_histogram[i], "|", fixed=T)[[1]])
+  
+  histogramData = rbind(histogramData, data.frame(
+    fraction_pct = yieldData$fraction[i] * 100,
+    read_pairs_label = paste0(
+      yieldData$fraction[i] * 100, "% (", 
+      format(yieldData$read_pairs[i]/1e6, digits=2), "M)"
+    ),
+    family_size = 1:30,
+    reads_count = reads_count
+  ))
+}
+
+# Ensure facet order is correct (5%, 10%, ..., 100%)
+histogramData$read_pairs_label = factor(
+  histogramData$read_pairs_label,
+  levels = unique(histogramData$read_pairs_label[order(histogramData$fraction_pct)])
+)
+
+# Create the faceted plot
+ggplot(histogramData) +
+  aes(x=family_size, y=reads_count) +
+  geom_line(color=fgblue) +
+  facet_wrap(~read_pairs_label, ncol=10, nrow=2) +
+  scale_x_continuous(trans="log2", minor_breaks=seq(0, 30, by=2)) +
+  labs(
+    x="Family Size (log2 scaled)", 
+    y="Reads Allocated to DS Families of Size N",
+    title=paste("DS Family Size Distribution Across Subsamples for", sampleInfo)
+  ) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(hjust = 0.5),
+    strip.text = element_text(size=8)
+  )
+
+# Plot #4d - Duplex Efficiency Metrics
+ggplot(yieldData) +
+  aes(x=read_pairs) +
+  geom_line(aes(y=ds_duplexes / (ds_families - singleton_families), color="Duplex families efficiency"), linewidth=1) +
+  geom_point(aes(y=ds_duplexes / (ds_families - singleton_families), color="Duplex families efficiency"), size=2.5) +
+
+  geom_line(aes(y=ds_duplexes_read_pairs / (read_pairs - singleton_families), color="Duplex reads efficiency"), linewidth=1) +
+  geom_point(aes(y=ds_duplexes_read_pairs / (read_pairs - singleton_families), color="Duplex reads efficiency"), size=2.5) +
+
+  geom_line(aes(y=singleton_families / read_pairs, color="Fraction of unusable reads (ab=1, ba=0)"), linewidth=1) +
+  geom_point(aes(y=singleton_families / read_pairs, color="Fraction of unusable reads (ab=1, ba=0)"), size=2.5) +
+  
+  scale_color_manual(values=fgcolors) +
+  labs(x="Read Pairs", 
+       y="Efficiency Metrics", 
+       title=paste("Duplex Efficiency Metrics by Input Read Pairs for", sampleInfo)) +
+  ylim(0, 1) +
+  theme(plot.title = element_text(hjust = 0.5), legend.title=element_blank())
 
 # Plot #5 UMI distribution (for UMIs that don't contain any no-calls)
 ggplot(subset(umiData, !grepl("N", umiData$umi, fixed=T))) +
