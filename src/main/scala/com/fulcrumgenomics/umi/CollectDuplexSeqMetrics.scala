@@ -154,6 +154,8 @@ object CollectDuplexSeqMetrics {
                                ds_duplexes: Count,
                                ds_duplexes_read_pairs: Count,    // Added: read_pairs if duplexes
                                singleton_families: Count,  // Added: ab=1, ba=0 family count
+                               ss_plural_families: Count,    // Added: ( ab>1, ba>1 ss_family ) count
+                               ss_plural_read_pairs: Count,   // Added: read_pairs of ( ab>1, ba>1 ss_family )
                                ds_fraction_duplexes: Proportion,
                                ds_fraction_duplexes_ideal: Proportion,
                                ds_families_histogram: String = ""    // Added: histogram of ds families reads
@@ -531,6 +533,21 @@ class CollectDuplexSeqMetrics
           dsFamiliesHistogram(familySize - 1) += count * familySize
         }
       }
+
+      // Added: ss_plural_families
+      val ssPluralFamilies = duplexCounter.map {
+        case (Pair(a, b), count) if a >= 2 && b >= 2                            => count * 2
+        case (Pair(a, b), count) if a >= 2 && b < 2                             => count
+        case _                                                                  => 0
+      }.sum
+
+      // Added: readPairsOfSsPlural
+      val readPairsOfSsPlural = duplexCounter.map {
+        case (Pair(a, b), count) if a >= 2 && b >= 2                            => count * (a + b)
+        case (Pair(a, b), count) if a >= 2 && b < 2                             => count * (a)
+        case _                                                                  => 0
+      }.sum
+
       val dsHistogramString = dsFamiliesHistogram.mkString("|")
 
       val countOfDuplexesIdeal = duplexCounter.map { case (pair, count) => count * pDuplexIdeal(pair.ab + pair.ba) }.sum
@@ -544,6 +561,8 @@ class CollectDuplexSeqMetrics
         ds_duplexes                = countOfDuplexes,
         ds_duplexes_read_pairs     = readPairsOfDuplexes,     // Added
         singleton_families         = singletonFamilies,       // Added
+        ss_plural_families         = ssPluralFamilies,        // Added
+        ss_plural_read_pairs       = readPairsOfSsPlural,     // Added
         ds_fraction_duplexes       = countOfDuplexes / dsFamilies.toDouble,
         ds_fraction_duplexes_ideal = countOfDuplexesIdeal / dsFamilies.toDouble,
         ds_families_histogram      = dsHistogramString    // Added
